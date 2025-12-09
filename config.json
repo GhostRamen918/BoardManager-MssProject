@@ -1,0 +1,9 @@
+{
+  "mqtt": {
+    "host": "localhost",
+    "port": 1883,
+    "topic_prefix": "game"
+  },
+  "current_turn": "Left Player",
+  "turn_time": 30
+}

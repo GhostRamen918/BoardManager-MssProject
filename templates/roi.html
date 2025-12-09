@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>ROI 설정</title>
+  <style>
+    body { text-align:center; font-family: Arial, sans-serif; background:#f4f4f4; }
+    #canvas { border:2px solid #333; cursor: crosshair; }
+    .controls { margin-top: 12px; }
+    .btn { padding:8px 12px; border-radius:6px; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <h1>침입 영역 설정</h1>
+  <p>영상 위에서 드래그해서 ROI를 선택하세요</p>
+
+  <canvas id="canvas" width="640" height="480"></canvas>
+  <div class="controls">
+    <button class="btn" id="saveBtn">저장</button>
+    <a href="/">메인으로</a>
+  </div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let img = new Image();
+img.src = "/video_feed";
+let dragging=false, sx=0, sy=0, ex=0, ey=0;
+
+img.onload = ()=>{};
+function drawLoop(){
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  if (dragging) {
+    ctx.beginPath();
+    ctx.strokeStyle = "red";
+    ctx.lineWidth = 2;
+    ctx.rect(Math.min(sx,ex), Math.min(sy,ey), Math.abs(ex-sx), Math.abs(ey-sy));
+    ctx.stroke();
+  }
+  requestAnimationFrame(drawLoop);
+}
+drawLoop();
+
+// 마우스 리스너
+canvas.addEventListener('mousedown',(e)=>{
+  dragging=true;
+  sx=e.offsetX; sy=e.offsetY; ex=sx; ey=sy;
+});
+canvas.addEventListener('mousemove',(e)=>{
+  if (dragging) { ex=e.offsetX; ey=e.offsetY; }
+});
+canvas.addEventListener('mouseup',(e)=>{
+  dragging=false; ex=e.offsetX; ey=e.offsetY;
+});
+
+document.getElementById('saveBtn').addEventListener('click', ()=>{
+  const roi = {
+    x: Math.min(sx,ex),
+    y: Math.min(sy,ey),
+    w: Math.abs(ex-sx),
+    h: Math.abs(ey-sy)
+  };
+  fetch('/save_roi', {
+    method:'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify(roi)
+  }).then(res=>res.text()).then(txt => alert(txt)).catch(e=>alert('저장 실패'));
+});
+</script>
+</body>
+</html>

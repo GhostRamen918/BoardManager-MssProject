@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Board Game Manager</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    </head>
+<body>
+    <h1>🎲 Smart Board Game Manager</h1>
+
+    <div class="video-box">
+        <img src="{{ url_for('video_feed') }}" width="640" height="480" alt="video">
+    </div>
+
+    <div class="info-box">
+        <p><b>현재 차례:</b> <span id="currTurn">{{ current_turn }}</span></p>
+        <p><b>남은 시간:</b> <span id="timer">{{ remaining_time }}</span> 초</p>
+        <p><b>점수:</b> 왼쪽 <span id="leftScore">{{ left_score }}</span> | 오른쪽 <span id="rightScore">{{ right_score }}</span></p>
+    </div>
+
+    <div style="margin-top:20px;">
+        <a href="/roi">🔧 침입 영역 설정하기</a>
+    </div>
+
+    <div class="log-box">
+        <h3>최근 위반 로그</h3>
+        <ul id="logList">
+            {% for v in violations %}
+                <li>{{ v.time.split('T')[1].split('.')[0] if v.time else '' }} - {{ v.violator }} violated during {{ v.turn }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <script>
+        const timerElement = document.getElementById('timer');
+        const currTurnElement = document.getElementById('currTurn');
+        const leftScoreElement = document.getElementById('leftScore');
+        const rightScoreElement = document.getElementById('rightScore');
+        const logListElement = document.getElementById('logList');
+        const body = document.body;
+        
+        // 마지막 로그의 시간을 저장하여 로그 내용 변경 감지
+        // 현재 템플릿 변수를 사용하여 초기화
+        let initialViolations = JSON.parse('{{ violations | tojson | safe }}');
+        let lastViolationTime = (initialViolations.length > 0) 
+                              ? initialViolations[initialViolations.length - 1].time 
+                              : '';
+
+
+        function updateUI(data) {
+            const s = data.status;
+            const violations = data.violations;
+            
+            // 현재 서버에서 받은 마지막 로그의 시간
+            const currentLastTime = (violations.length > 0) ? violations[violations.length - 1].time : '';
+          
+             // 1. 턴 및 타이머 갱신
+            if (s.current_turn !== undefined) {
+                  currTurnElement.innerText = s.current_turn;
+                
+                // 배경색 변경 로직
+                body.classList.remove('left-turn', 'right-turn');
+                if (s.current_turn.toLowerCase().startsWith('left')) {
+                    body.classList.add('left-turn');
+                } else if (s.current_turn.toLowerCase().startsWith('right')) {
+                    body.classList.add('right-turn');
+                }
+            }
+            if (s.remaining_time !== undefined) timerElement.innerText = s.remaining_time;
+            
+            // 2. 점수 갱신
+            if (s.left_score !== undefined) leftScoreElement.innerText = s.left_score;
+            if (s.right_score !== undefined) rightScoreElement.innerText = s.right_score;
+
+            // 3. 로그 갱신 및 사운드 재생
+            // 마지막 시간 비교
+            if (currentLastTime !== lastViolationTime) { 
+                
+                // 로그 목록 갱신
+                logListElement.innerHTML = '';
+                violations.forEach(v => {
+                    const li = document.createElement('li');
+                    const timeStr = v.time ? v.time.split('T')[1].split('.')[0] : '';
+                    li.innerText = `${timeStr} - ${v.violator} violated during ${v.turn}`;
+                    logListElement.appendChild(li);
+                });
+                
+                lastViolationTime = currentLastTime; // 새로운 시간으로 갱신
+              
+                // 위반 발생 시 사운드 재생 (로그 내용이 변경될 때만)
+                try { 
+                    // 경고음 재생
+                    const alertSound = new Audio('/static/alert.wav');
+                    const playPromise = alertSound.play();
+                        
+                    if (playPromise !== undefined) {
+                        playPromise.then(_ => {
+                        // Success
+                        }).catch(error => {
+                            console.warn('Audio Playback failed (Promise error):', error); 
+                        });
+                    }
+                } catch(e) { 
+                    console.warn('Audio playback failed (after interaction check)', e); 
+                }
+            }
+        }
+
+        function startPolling() {
+            // 서버의 /get_state API를 호출
+            fetch('/get_state')
+                .then(response => {
+                    if (!response.ok) throw new Error('Network response was not ok');
+                    return response.json();
+                })
+                .then(data => {
+                    updateUI(data);
+                })
+                .catch(error => console.error('Error fetching state:', error));
+        }
+
+        // 1초마다 Polling 시작
+        setInterval(startPolling, 1000); 
+
+        // 페이지 로드 시 즉시 갱신
+        startPolling();
+    </script>
+</body>
+</html>
